@@ -1,14 +1,15 @@
+import "server-only";
 import { neon } from "@neondatabase/serverless";
 import { drizzle } from "drizzle-orm/neon-http";
 import * as schema from "./schema";
 
-const connectionString = process.env.DATABASE_URL;
-
-if (!connectionString) {
-  throw new Error("DATABASE_URL is not configured. Add your Neon connection string to .env.local.");
+function connect() {
+  const connectionString = process.env.DATABASE_URL;
+  if (!connectionString) throw new Error("DATABASE_URL is not configured.");
+  return drizzle({ client: neon(connectionString), schema });
 }
-
-const sql = neon(connectionString);
-
-export const db = drizzle({ client: sql, schema });
+let connection: ReturnType<typeof connect> | undefined;
+export function getDb() {
+  return connection ??= connect();
+}
 export * from "./schema";

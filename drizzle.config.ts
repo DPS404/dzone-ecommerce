@@ -1,10 +1,8 @@
-import "dotenv/config";
+import { config } from "dotenv";
 import { defineConfig } from "drizzle-kit";
-
-if (!process.env.DATABASE_URL) {
-  throw new Error("DATABASE_URL is missing. Add your Neon connection string to .env.local.");
-}
-
+config({ path: ".env.local" });
+config();
+if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is missing.");
 export default defineConfig({
   schema: "./src/lib/db/schema.ts",
   out: "./drizzle",
