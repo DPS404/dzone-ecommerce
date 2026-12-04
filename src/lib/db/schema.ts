@@ -244,3 +244,10 @@ export const ordersRelations = relations(orders, ({ one, many }) => ({
   items: many(orderItems),
   history: many(orderStatusHistory),
 }));
+
+// Persistent, shared login throttling across serverless instances.
+export const loginAttempts = pgTable("login_attempts", {
+  key: varchar("key", { length: 64 }).primaryKey(),
+  attempts: integer("attempts").notNull(),
+  windowStartedAt: timestamp("window_started_at", { withTimezone: true }).notNull(),
+});
