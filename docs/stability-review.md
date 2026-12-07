@@ -21,3 +21,6 @@ Based on recovered commit eb192b13589da6e3f690d1b20f2e295f168f3bbd. This change 
  
 ## Remaining work
 No build, runtime, database or browser test executed here. Forgot-password flow, session revocation/MFA, dependency lockfile, full schema checks, upload race cleanup, comprehensive authorization and security review, production release and full source parity remain pending. Existing admin PR based on the unrelated rebuild should not be merged.
+
+## Public image storage (OIDC)
+Connect a public Vercel Blob store with prefix BLOB and OIDC enabled; Vercel supplies BLOB_STORE_ID and runtime identity. Public uploads use SDK automatic authentication unless BLOB_PUBLIC_READ_WRITE_TOKEN is explicitly set. Keep the default BLOB_STORE_ID pointing to public storage, never a private receipt store. Private receipt endpoints still require their separate explicit token. Test a small non-sensitive image in preview before release; production and preview currently share the connected public store, so use disposable test images and never delete existing assets. No runtime test performed here.
