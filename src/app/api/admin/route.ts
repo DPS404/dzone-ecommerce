@@ -122,8 +122,9 @@ export async function POST(req:NextRequest){
     const message=cleanText(d.message,3000);if(message.length<2||!uuid.test(d.id))return jsonError('Reply cannot be empty.');await withTransaction(async c=>{await c.query('INSERT INTO ticket_replies(ticket_id,staff_id,message) VALUES($1,$2,$3)',[d.id,user.id,message]);await c.query("UPDATE tickets SET status='in_progress' WHERE id=$1",[d.id])});id=d.id;break
    }
    case'settings:save':{
-    const pairs=Object.entries(d).filter(([key])=>allowedSettings.includes(key))
-    for(const [key,value] of pairs){const text=cleanText(value,key==='bank_details'?4000:2000);if(['default_shipping_cents','free_shipping_over_cents'].includes(key)&&(!/^\d+$/.test(text)||Number(text)>1000000000))throw Error('Shipping values must be valid cents');if(['cod_enabled','bank_enabled'].includes(key)&&!['true','false'].includes(text))throw Error('Payment toggles must be true or false');await query('INSERT INTO settings(key,value) VALUES($1,$2) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=now()',[key,text])}break
+    const pairs=Object.entries(d).filter(([key])=>allowedSettings.includes(key)).map(([key,value])=>[key,cleanText(value,key==='bank_details'?4000:2000)] as const)
+    for(const [key,text] of pairs){if(['default_shipping_cents','free_shipping_over_cents'].includes(key)&&(!/^\d+$/.test(text)||Number(text)>1000000000))return jsonError('Shipping values must be valid cents');if(['cod_enabled','bank_enabled'].includes(key)&&!['true','false'].includes(text))return jsonError('Payment toggles must be true or false')}
+    await withTransaction(async c=>{for(const [key,text] of pairs)await c.query('INSERT INTO settings(key,value) VALUES($1,$2) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=now()',[key,text])});break
    }
    default:return jsonError('Unknown admin action.',404)
   }

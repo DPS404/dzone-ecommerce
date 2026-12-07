@@ -1,8 +1,9 @@
 import {NextRequest,NextResponse} from 'next/server'
 import {query} from '@/lib/db'
 export function safeRequest(req:NextRequest){
+ if(req.headers.get('sec-fetch-site')==='cross-site')return false
  const origin=req.headers.get('origin');if(!origin)return true
- try{const url=new URL(origin);const current=new URL(req.url);return url.host===current.host || (process.env.NEXT_PUBLIC_SITE_URL&&origin===process.env.NEXT_PUBLIC_SITE_URL)}catch{return false}
+ try{const url=new URL(origin);const current=new URL(req.url);const site=process.env.NEXT_PUBLIC_SITE_URL;return url.origin===current.origin || Boolean(site&&url.origin===new URL(site).origin)}catch{return false}
 }
 export function jsonError(message:string,status=400){return NextResponse.json({error:message},{status})}
 export async function limited(key:string,limit=10,windowMinutes=10){

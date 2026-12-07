@@ -9,6 +9,7 @@ function secret() {
   if (!s || s.length < 32) throw new Error('AUTH_SECRET must contain at least 32 characters')
   return new TextEncoder().encode(s)
 }
+export function assertAuthConfigured() { secret() }
 export async function passwordHash(input: string) { return bcrypt.hash(input, 12) }
 export async function passwordCheck(input: string, hashed: string) { return bcrypt.compare(input, hashed) }
 export async function signSession(user: { id: string; role: string }) {
@@ -23,7 +24,7 @@ export async function currentUser() {
   const token = (await cookies()).get(COOKIE)?.value
   if (!token) return null
   try {
-    const { payload } = await jwtVerify(token, secret())
+    const { payload } = await jwtVerify(token, secret(), { algorithms: ['HS256'] })
     if (!payload.sub) return null
     const { rows } = await query<{id:string;full_name:string;email:string;phone:string;role:string;is_active:boolean}>(
       'SELECT id,full_name,email,phone,role,is_active FROM users WHERE id=$1', [payload.sub])

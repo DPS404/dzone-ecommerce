@@ -1,6 +1,6 @@
 import {NextRequest,NextResponse} from 'next/server'
 import {query} from '@/lib/db'
-import {clearSession,setSession,passwordHash,passwordCheck} from '@/lib/auth'
+import {clearSession,setSession,passwordHash,passwordCheck,assertAuthConfigured} from '@/lib/auth'
 import {cleanText,validEmail} from '@/lib/utils'
 import {jsonError,safeRequest,limited,ip} from '@/lib/security'
 export const runtime='nodejs'
@@ -10,10 +10,12 @@ export async function POST(req:NextRequest,{params}:{params:Promise<{action:stri
  if(action==='logout'){await clearSession();return NextResponse.redirect(new URL('/',req.url),303)}
  if(!['login','register'].includes(action))return jsonError('Invalid action',404)
  try{
+  assertAuthConfigured()
   if(await limited('auth:'+ip(req),15,15))return jsonError('Too many attempts. Try again later.',429)
   const data=await req.json();const email=cleanText(data.email,150).toLowerCase();const password=String(data.password||'')
   if(!validEmail(email)||password.length<10||password.length>128)return jsonError('Enter a valid email and password (minimum 10 characters).')
   if(action==='register'){
+    if(Buffer.byteLength(password,'utf8')>72)return jsonError('Password must be at most 72 UTF-8 bytes.')
     const name=cleanText(data.name,100);const phone=cleanText(data.phone,20)
     if(name.length<2||phone.length<9)return jsonError('Please enter your name and phone number.')
     const hash=await passwordHash(password)
