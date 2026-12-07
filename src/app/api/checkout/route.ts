@@ -11,24 +11,25 @@ export const runtime='nodejs'
 export async function POST(req:NextRequest){
  if(!safeRequest(req))return jsonError('Origin denied',403)
  try{
+  const user=await currentUser();if(!user)return jsonError('Sign in to place your order.',401)
   if(await limited('checkout:'+ip(req),20,30))return jsonError('Too many checkout attempts.',429)
-  const b=await req.json();const name=cleanText(b.name,100),email=cleanText(b.email,150).toLowerCase(),phone=cleanText(b.phone,20),address=cleanText(b.address,250),city=cleanText(b.city,100),district=cleanText(b.district,60),postal=cleanText(b.postalCode,15),notes=cleanText(b.notes,500),bankRef=cleanText(b.bankReference,80),code=cleanText(b.coupon,40).toUpperCase(),method=b.paymentMethod
+  const b=await req.json();const name=cleanText(b.name,100),email=user.email.toLowerCase(),phone=cleanText(b.phone,20),address=cleanText(b.address,250),city=cleanText(b.city,100),district=cleanText(b.district,60),postal=cleanText(b.postalCode,15),notes=cleanText(b.notes,500),bankRef=cleanText(b.bankReference,80),code=cleanText(b.coupon,40).toUpperCase(),method=b.paymentMethod
   if(name.length<2||!validEmail(email)||phone.length<9||address.length<8||city.length<2||!['cod','bank'].includes(method))return jsonError('Please complete your delivery details and payment method.')
   const s=await settings();if(method==='cod'&&s.cod_enabled!=='true'||method==='bank'&&s.bank_enabled!=='true')return jsonError('This payment method is currently disabled.')
   const idempotency=cleanText(b.idempotencyKey,80);if(!/^[0-9a-f-]{36}$/i.test(idempotency))return jsonError('Invalid checkout request.')
-  const user=await currentUser();const receiptToken=randomBytes(32).toString('hex');const hash=createHash('sha256').update(receiptToken).digest('hex')
+  const receiptToken=randomBytes(32).toString('hex');const hash=createHash('sha256').update(receiptToken).digest('hex')
   const result=await withTransaction(async c=>{
    // Serialize retries of the same checkout before reading or reserving inventory.
    await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1::text,0))',[idempotency])
    const existing=await c.query('SELECT order_number,user_id,email,payment_method,receipt_url FROM orders WHERE idempotency_key=$1',[idempotency]);
-   if(existing.rows.length){const o=existing.rows[0];if((o.user_id||null)!==(user?.id||null)||o.email.toLowerCase()!==email||o.payment_method!==method)throw new CheckoutInputError('This checkout request was already used. Please check your orders.');return{orderNumber:o.order_number,receiptToken:'',receiptPending:o.payment_method==='bank'&&!o.receipt_url,created:false}}
+   if(existing.rows.length){const o=existing.rows[0];if((o.user_id||null)!==user.id||o.email.toLowerCase()!==email||o.payment_method!==method)throw new CheckoutInputError('This checkout request was already used. Please check your orders.');return{orderNumber:o.order_number,receiptToken:'',receiptPending:o.payment_method==='bank'&&!o.receipt_url,created:false}}
    const q=await calculate(b.items,district,code,c,true)
    if(q.couponError)throw new CheckoutInputError(q.couponError)
    if(q.total>100000000000)throw new CheckoutInputError('Order total exceeds allowed maximum.')
    const number='DZN-'+Date.now().toString(36).toUpperCase()+'-'+randomBytes(3).toString('hex').toUpperCase()
    const order=await c.query(`INSERT INTO orders(order_number,user_id,customer_name,email,phone,address_line,city,district,postal_code,subtotal_cents,discount_cents,shipping_cents,total_cents,coupon_id,payment_method,payment_status,bank_reference,receipt_token_hash,customer_notes,idempotency_key)
      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20) RETURNING id`,
-     [number,user?.id||null,name,email,phone,address,city,district,postal,q.subtotal,q.discount,q.shipping,q.total,q.couponId,method,method==='bank'?'pending_verification':'unpaid',bankRef,hash,notes,idempotency])
+     [number,user.id,name,email,phone,address,city,district,postal,q.subtotal,q.discount,q.shipping,q.total,q.couponId,method,method==='bank'?'pending_verification':'unpaid',bankRef,hash,notes,idempotency])
    const orderId=order.rows[0].id
    for(const item of q.products){
     const next=await c.query('UPDATE product_variants SET on_hand=on_hand-$1 WHERE id=$2 AND on_hand>=$1 RETURNING id',[item.quantity,item.id]);if(!next.rows.length)throw new CheckoutInputError('Stock changed. Please try again.')
