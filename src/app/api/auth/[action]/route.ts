@@ -21,7 +21,7 @@ export async function POST(req:NextRequest,{params}:{params:Promise<{action:stri
     const hash=await passwordHash(password)
     const{rows}=await query<{id:string;role:string}>('INSERT INTO users(full_name,email,phone,password_hash,role) VALUES($1,$2,$3,$4,\'customer\') ON CONFLICT(email) DO NOTHING RETURNING id,role',[name,email,phone,hash])
     if(!rows.length)return jsonError('An account already exists for this email.',409)
-    await setSession(rows[0]);return NextResponse.json({ok:true,role:'customer'})
+    await setSession({...rows[0],password_hash:hash});return NextResponse.json({ok:true,role:'customer'})
   }
   const{rows}=await query<{id:string;role:string;password_hash:string;is_active:boolean}>('SELECT id,role,password_hash,is_active FROM users WHERE email=$1',[email])
   const user=rows[0];const okay=user?.is_active&&await passwordCheck(password,user.password_hash)

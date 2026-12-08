@@ -1,6 +1,7 @@
 import { cookies } from 'next/headers'
 import { SignJWT, jwtVerify } from 'jose'
 import bcrypt from 'bcryptjs'
+import {createHmac,timingSafeEqual} from 'node:crypto'
 import { query } from '@/lib/db'
 
 const COOKIE = 'dzone_session'
@@ -12,10 +13,11 @@ function secret() {
 export function assertAuthConfigured() { secret() }
 export async function passwordHash(input: string) { return bcrypt.hash(input, 12) }
 export async function passwordCheck(input: string, hashed: string) { return bcrypt.compare(input, hashed) }
-export async function signSession(user: { id: string; role: string }) {
-  return new SignJWT({ role: user.role }).setProtectedHeader({ alg: 'HS256' }).setSubject(user.id).setIssuedAt().setExpirationTime('7d').sign(secret())
+export function passwordVersion(hash:string) { return createHmac('sha256',secret()).update('password-version:'+hash).digest('hex') }
+export async function signSession(user: { id: string; role: string; password_hash:string }) {
+  return new SignJWT({ role: user.role, pv:passwordVersion(user.password_hash) }).setProtectedHeader({ alg: 'HS256' }).setSubject(user.id).setIssuedAt().setExpirationTime('7d').sign(secret())
 }
-export async function setSession(user: { id: string; role: string }) {
+export async function setSession(user: { id: string; role: string; password_hash:string }) {
   const token = await signSession(user)
   ;(await cookies()).set(COOKIE, token, { httpOnly:true, secure:process.env.NODE_ENV === 'production', sameSite:'lax', path:'/', maxAge:60*60*24*7 })
 }
@@ -25,11 +27,13 @@ export async function currentUser() {
   if (!token) return null
   try {
     const { payload } = await jwtVerify(token, secret(), { algorithms: ['HS256'] })
-    if (!payload.sub) return null
-    const { rows } = await query<{id:string;full_name:string;email:string;phone:string;role:string;is_active:boolean}>(
-      'SELECT id,full_name,email,phone,role,is_active FROM users WHERE id=$1', [payload.sub])
+    if (!payload.sub || typeof payload.pv!=='string' || !/^[a-f0-9]{64}$/.test(payload.pv)) return null
+    const { rows } = await query<{id:string;full_name:string;email:string;phone:string;role:string;is_active:boolean;password_hash:string}>(
+      'SELECT id,full_name,email,phone,role,is_active,password_hash FROM users WHERE id=$1', [payload.sub])
     const user = rows[0]
-    return user?.is_active ? user : null
+    if(!user?.is_active || !timingSafeEqual(Buffer.from(payload.pv,'hex'),Buffer.from(passwordVersion(user.password_hash),'hex')))return null
+    const {password_hash,...safeUser}=user
+    return safeUser
   } catch { return null }
 }
 export async function isAdmin() { const u = await currentUser(); return u && ['admin','staff'].includes(u.role) ? u : null }

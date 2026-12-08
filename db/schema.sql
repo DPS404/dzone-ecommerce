@@ -128,3 +128,11 @@ CREATE INDEX IF NOT EXISTS idx_orders_email ON orders(email);
 CREATE INDEX IF NOT EXISTS idx_order_items_order ON order_items(order_id);
 CREATE INDEX IF NOT EXISTS idx_reviews_product ON reviews(product_id,status);
 CREATE INDEX IF NOT EXISTS idx_stock_history ON inventory_movements(variant_id,created_at DESC);
+
+CREATE TABLE IF NOT EXISTS password_resets (
+ user_id uuid PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+ token_hash text NOT NULL UNIQUE,
+ password_version text NOT NULL,
+ expires_at timestamptz NOT NULL,
+ created_at timestamptz NOT NULL DEFAULT now()
+);
